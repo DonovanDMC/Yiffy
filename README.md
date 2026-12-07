@@ -1,56 +1,81 @@
-## <center>Yiffy API</center>
+# Yiffy
 
-[![](https://nodei.co/npm/yiffy.png)](https://npm.im/yiffy)
+The official API wrapper for [yiff.rest](https://yiff.rest), with typings for every endpoint. It has no dependencies.
 
-### Advantages of this api:
-* Requires no authentication, so it is easier to use
-* All image are HAND PICKED by the api creator, [Donovan_DMC](https://donovan.is.gay) (note: if you find an image that seems out of place, report it in [our Discord server](https://yiff.rest/support). I try to do my best, but I'm not perfect!)
-* The api has multiple instances running, so requests are solved fast, even when there are many people accessing the api at one time!
-* Everything is served from our cdn ([yiff.media](https://yiff.media))
-* [99.9% uptime](https://status.yiff.rest/)
-* Everything is native NodeJS code, so zero dependencies!
+* Every image is hand picked by [Donovan_DMC](https://donovan.is.gay). If one seems out of place, report it in [our Discord server](https://yiff.rest/support).
+* Everything is served from our cdn, [yiff.media](https://yiff.media).
+* [Status page](https://status.yiff.rest/)
 
-#### This is the **only** official api wrapper for [yiff.rest](https://docs.yiff.rest), with special typescript support for all endpoints!
+## Installation
 
-#### You can get the available methods from [the typings](https://github.com/DonovanDMC/Yiffy/blob/master/src/util/types.d.ts#L1-L3), or by making a request to [https://v2.yiff.rest/categories](https://v2.yiff.rest/categories). The method should be exactly the same as the db property.
-
-##### If you are building this module from scratch, you will need to build it using `npm run build`, this will put the js files you need in the `build` folder. 
-
-Requests are converted to methods by replacing forward slashes with periods.
-examples:
-* https://v2.yiff.rest/animals/birb -> animals.birb()  
-* https://v2.yiff.rest/furry/hug -> furry.hug()  
-* https://v2.yiff.rest/furry/yiff/gay -> furry.yiff.gay()  
-
-This module can return an image, or 1-5 json responses.
-### Image:
-```ts
-import Yiffy from "yiffy";
-import * as fs from "fs";
-const y = new Yiffy();
-
-y.furry.hug("image").then(res => fs.writeFileSync(`${__dirname}/file.png`, res.image));
+```bash
+pnpm add yiffy
 ```
 
-### JSON (1):
+**This package is ESM only. [Your project should be too.](https://gist.github.com/sindresorhus/a39789f98801d908bbc7ff3ecc99d99c)**
+
+It needs Node 20.19 or newer.
+
+## Usage
+
+Categories are methods, with slashes swapped for periods. The available categories are in [`CategoryList`](lib/util/Constants.ts), or at [v2.yiff.rest/categories](https://v2.yiff.rest/categories).
+
+* https://v2.yiff.rest/animals/birb -> `images.animals.birb()`
+* https://v2.yiff.rest/furry/hug -> `images.furry.hug()`
+* https://v2.yiff.rest/furry/yiff/gay -> `images.furry.yiff.gay()`
+
 ```ts
 import Yiffy from "yiffy";
-const y = new Yiffy();
 
-y.furry.hug("json").then(res => console.log(res)); // 1 JSON response, "json" can be omitted
+const yiffy = new Yiffy({ userAgent: "MyBot/1.0.0 (https://example.com)" });
+
+// one image
+const image = await yiffy.images.furry.hug();
+console.log(image.url, image.artists);
+
+// up to 5 images, as an array, optionally with a size limit
+const images = await yiffy.images.furry.hug(3, "5MB");
 ```
 
-### JSON (2+):
+Failed requests throw an `APIError`, with the error's `code` from `YiffyErrorCodes`.
+
+Each service's url, and whether it needs an api key, comes from [yiff.rest/services.json](https://yiff.rest/services.json), fetched once. Calling one that needs a key without one throws before anything is sent.
+
+### Images
+
+* `images.getCategory(category)` - a category's info, null if it doesn't exist
+* `images.getImage(id)` - an image's info, null if it doesn't exist
+* `images.listCategories()` - every enabled and disabled category
+* `images.getBulk({ "furry.hug": 10 })` - many images at once (needs an api key, which also needs bulk access)
+
+### Shortener (needs an api key)
+
+* `shortener.create(url, code?, credit?, editable?)`
+* `shortener.get(code)` - null if it doesn't exist
+* `shortener.edit(code, managementCode, url?, credit?)`
+* `shortener.delete(code, managementCode)`
+
+### Thumbs (needs an api key)
+
 ```ts
-import Yiffy from "yiffy";
-const y = new Yiffy();
-
-y.furry.hug("json", 2).then(res => console.log(res)); // 2 json responses, an array
+const thumb = yiffy.thumbs.create(md5, "gif");
+// stop waiting, rejecting with ThumbCanceledError, or resolving null with cancel(false)
+thumb.cancel();
 ```
 
-### The options that can be provided are as follows (all optional):
-* (string) userAgent - the user agent to use with requests, see [this message](https://discord.com/channels/760631859385335838/797495172023320616/851061761050542100) for the reccomended format
-* (string) apikey - your api key, if you have one (contact me on Discord if you want one)
-* (function) debug - a function for debug logging, its parameters are the request url, and an object of: start time, end time, total time taken for the request
-* (string) baseURL - The base url for the api, default: "https://v2.yiff.rest" (version MUST be included here, only subdomain versioning is supported)
-* (string) host - the value of the `Host` header sent with requests
+* `thumbs.get(md5OrID)` - the gif and png urls
+* `thumbs.check(md5OrCheckURL, type?)` - the state of a generation
+
+## Options
+
+All are optional.
+
+* `userAgent` - the user agent sent with requests
+* `apiKey` - your api key, if you have one (ask on Discord if you want one)
+* `baseURL` - overrides the images api's url from services.json, bulk requests go to its `/bulk`
+* `shortenerBaseURL` - overrides the shortener's url from services.json
+* `thumbsBaseURL` - overrides the thumbs api's url from services.json
+
+## Debugging
+
+Install [`debug`](https://npm.im/debug) and set `DEBUG=yiffy:*` to log every request.

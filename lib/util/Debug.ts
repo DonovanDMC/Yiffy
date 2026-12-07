@@ -1,9 +1,15 @@
-// eslint-disable-next-line @typescript-eslint/consistent-type-imports
-let debug: typeof import("debug") | undefined;
+import { createRequire } from "node:module";
+
+import type NormalDebug from "debug";
+
+// loaded sync instead of with top level await, so require(esm) still works
+let debug: typeof NormalDebug | undefined;
 try {
-    // eslint-disable-next-line @typescript-eslint/no-var-requires, unicorn/prefer-module
-    debug = require("debug") as typeof debug;
-} catch {}
-export function Debug(name: string, formatter: unknown, ...args: Array<unknown>) {
+    debug = createRequire(import.meta.url)("debug") as typeof NormalDebug;
+} catch {
+    // debug is optional
+}
+
+export function Debug(name: string, formatter: unknown, ...args: Array<unknown>): void {
     debug?.(`yiffy:${name}`)(formatter, ...args);
 }

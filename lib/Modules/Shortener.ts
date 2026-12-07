@@ -1,8 +1,8 @@
-import APIError from "../util/APIError";
-import type { CreatedShortURL, Options, ShortURL } from "../util/types";
-import { YiffyErrorCodes } from "../util/Constants";
-import { Debug } from "../util/Debug";
-import { fetch } from "undici";
+import APIError from "../util/APIError.ts";
+import { YiffyErrorCodes } from "../util/Constants.ts";
+import { type ErrorBody, request } from "../util/request.ts";
+
+import type { CreatedShortURL, Options, ShortURL } from "../util/types.ts";
 
 export default class Shortener {
     private options: Options;
@@ -17,29 +17,9 @@ export default class Shortener {
      * @param credit The credit to use for the short URL, `Unknown` if not provided
      * @param editable If the short URL should be editable
      */
-    async create(url: string, code?: string, credit?: string, editable?: boolean) {
-        if (!this.options.apiKey) {
-            throw new Error("An API Key is required for Shortener#create");
-        }
-
-        const start = process.hrtime.bigint();
-        const res = await fetch(`${this.options.shortenerBaseURL}/create${typeof editable === "boolean" ? `?editable=${String(editable)}` : ""}`, {
-            method:  "POST",
-            headers: {
-                "User-Agent":    this.options.userAgent,
-                "Content-Type":  "application/json",
-                "Authorization": this.options.apiKey,
-                "Host":          this.options.shortenerHost
-            },
-            body: JSON.stringify({
-                url,
-                code,
-                credit
-            })
-        });
-        const end = process.hrtime.bigint();
-        Debug("request:images", `POST /create${typeof editable === "boolean" ? `?editable=${String(editable)}` : ""} - ${res.status} ${res.statusText} ${Math.trunc(Number(end - start) / 1000000)}ms`);
-        const body = await res.json() as { code: YiffyErrorCodes; error: string; success: false; } | { data: CreatedShortURL; success: true; };
+    async create(url: string, code?: string, credit?: string, editable?: boolean): Promise<CreatedShortURL> {
+        const res = await request(this.options, "shortener", "POST", `/create${typeof editable === "boolean" ? `?editable=${String(editable)}` : ""}`, { url, code, credit });
+        const body = await res.json() as ErrorBody | { data: CreatedShortURL; success: true };
         if (!body.success) {
             throw new APIError(res.status, res.statusText, "POST", "shortener", "/create", body.code, body.error);
         }
@@ -51,30 +31,10 @@ export default class Shortener {
      * @param code The code of the short URL to delete
      * @param managementCode The management code of the short URL to delete (you get this when creating the short url)
      */
-    async delete(code: string, managementCode: string) {
-        if (!this.options.apiKey) {
-            throw new Error("An API Key is required for Shortener#delete");
-        }
-
-        const start = process.hrtime.bigint();
-        const res = await fetch(`${this.options.shortenerBaseURL}/delete`, {
-            method:  "POST",
-            headers: {
-                "User-Agent":    this.options.userAgent,
-                "Content-Type":  "application/json",
-                "Authorization": this.options.apiKey,
-                "Host":          this.options.shortenerHost
-            },
-            body: JSON.stringify({
-                code,
-                managementCode
-            })
-        });
-        const end = process.hrtime.bigint();
-        Debug("request:images", `POST /delete - ${res.status} ${res.statusText} ${Math.trunc(Number(end - start) / 1000000)}ms`);
-
+    async delete(code: string, managementCode: string): Promise<void> {
+        const res = await request(this.options, "shortener", "POST", `/delete`, { code, managementCode });
         if (res.status !== 204) {
-            const body = await res.json() as { code: YiffyErrorCodes; error: string; success: false; };
+            const body = await res.json() as ErrorBody;
             throw new APIError(res.status, res.statusText, "POST", "shortener", "/delete", body.code, body.error);
         }
     }
@@ -86,25 +46,9 @@ export default class Shortener {
      * @param url The new URL to use for the short URL
      * @param credit The new credit to use for the short URL
      */
-    async edit(code: string, managementCode: string, url?: string, credit?: string) {
-        if (!this.options.apiKey) {
-            throw new Error("An API Key is required for Shortener#edit");
-        }
-        const res = await fetch(`${this.options.shortenerBaseURL}/${code}`, {
-            method:  "PATCH",
-            headers: {
-                "User-Agent":    this.options.userAgent,
-                "Content-Type":  "application/json",
-                "Authorization": this.options.apiKey,
-                "Host":          this.options.shortenerHost
-            },
-            body: JSON.stringify({
-                managementCode,
-                url,
-                credit
-            })
-        });
-        const body = await res.json() as { code: YiffyErrorCodes; error: string; success: false; } | { data: ShortURL; success: true; };
+    async edit(code: string, managementCode: string, url?: string, credit?: string): Promise<ShortURL> {
+        const res = await request(this.options, "shortener", "PATCH", `/${code}`, { managementCode, url, credit });
+        const body = await res.json() as ErrorBody | { data: ShortURL; success: true };
         if (!body.success) {
             throw new APIError(res.status, res.statusText, "PATCH", "shortener", `/${code}`, body.code, body.error);
         }
@@ -115,23 +59,9 @@ export default class Shortener {
      * Get a short url
      * @param code The code of the short URL to get
      */
-    async get(code: string) {
-        if (!this.options.apiKey) {
-            throw new Error("An API Key is required for Shortener#get");
-        }
-
-        const start = process.hrtime.bigint();
-        const res = await fetch(`${this.options.shortenerBaseURL}/${code}.json`, {
-            method:  "GET",
-            headers: {
-                "User-Agent":    this.options.userAgent,
-                "Authorization": this.options.apiKey,
-                "Host":          this.options.shortenerHost
-            }
-        });
-        const end = process.hrtime.bigint();
-        Debug("request:images", `GET /${code}.json - ${res.status} ${res.statusText} ${Math.trunc(Number(end - start) / 1000000)}ms`);
-        const body = await res.json() as { code: YiffyErrorCodes; error: string; success: false; } | { data: ShortURL; success: true; };
+    async get(code: string): Promise<ShortURL | null> {
+        const res = await request(this.options, "shortener", "GET", `/${code}.json`);
+        const body = await res.json() as ErrorBody | { data: ShortURL; success: true };
         if (!body.success) {
             if (body.code === YiffyErrorCodes.SHORTENER_NOT_FOUND) {
                 return null;

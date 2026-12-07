@@ -1,0 +1,22 @@
+version: 2
+updates:
+  - package-ecosystem: "npm"
+    directory: "/"
+    schedule:
+      interval: "monthly"
+    assignees:
+      - "DonovanDMC"
+    commit-message:
+      include: "scope"
+      prefix: ""
+    target-branch: "master"
+    versioning-strategy: "increase"
+    # only versions out for at least two weeks
+    cooldown:
+      default-days: 14
+    ignore:
+      # matches the node version in .node-version, which is moved by hand
+      - dependency-name: "@types/node"
+        update-types: ["version-update:semver-major"]
+    labels:
+      - "dependencies"

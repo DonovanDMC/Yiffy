@@ -1,61 +1,42 @@
-import {
-    API_HOST,
-    API_URL,
-    SHORTENER_HOST,
-    SHORTENER_URL,
-    THUMBS_HOST,
-    THUMBS_URL,
-    USER_AGENT
-} from "./util/Constants";
-import type { Options } from "./util/types";
-import Images from "./Modules/Images";
-import Thumbs from "./Modules/Thumbs";
-import Shortener from "./Modules/Shortener";
-export { ThumbCanceledError } from "./Modules/Thumbs";
+import Images from "./Modules/Images.ts";
+import Shortener from "./Modules/Shortener.ts";
+import Thumbs from "./Modules/Thumbs.ts";
+import { USER_AGENT } from "./util/Constants.ts";
+
+import type { Options } from "./util/types.ts";
 
 export default class Yiffy {
-    private _images: Images;
-    private _shortener: Shortener;
-    private _thumbs: Thumbs;
+    private _images?: Images;
+    private _shortener?: Shortener;
+    private _thumbs?: Thumbs;
     options: Options;
-    constructor(d?: Partial<Options>) {
-        if (!d) {
-            d = {};
-        }
+    constructor(options: Partial<Options> = {}) {
         this.options = {
-            userAgent:        d.userAgent || USER_AGENT,
-            apiKey:           d.apiKey || "",
-            baseURL:          d.baseURL || API_URL,
-            host:             d.host || API_HOST,
-            shortenerBaseURL: d.shortenerBaseURL || SHORTENER_URL,
-            shortenerHost:    d.shortenerHost || SHORTENER_HOST,
-            thumbsBaseURL:    d.thumbsBaseURL || THUMBS_URL,
-            thumbsHost:       d.thumbsHost || THUMBS_HOST
+            userAgent: options.userAgent ?? USER_AGENT,
+            apiKey: options.apiKey ?? "",
+            baseURL: options.baseURL,
+            shortenerBaseURL: options.shortenerBaseURL,
+            thumbsBaseURL: options.thumbsBaseURL,
         };
     }
 
-    /** @deprecated Use `images.animals` instead. */
-    get animals() {
-        return this.images.animals;
+    get images(): Images {
+        return this._images ??= new Images(this.options);
     }
 
-    /** @deprecated Use `images.furry` instead. */
-    get furry() {
-        return this.images.furry;
+    get shortener(): Shortener {
+        return this._shortener ??= new Shortener(this.options);
     }
 
-    get images() {
-        return this._images || (this._images = new Images(this.options));
-    }
-
-    get shortener() {
-        return this._shortener || (this._shortener = new Shortener(this.options));
-    }
-
-    get thumbs() {
-        return this._thumbs || (this._thumbs = new Thumbs(this.options));
+    get thumbs(): Thumbs {
+        return this._thumbs ??= new Thumbs(this.options);
     }
 }
 
-export { default as APIError } from "./util/APIError";
-export * from "./util/Constants";
+export { default as APIError } from "./util/APIError.ts";
+export { default as Images } from "./Modules/Images.ts";
+export { default as Shortener } from "./Modules/Shortener.ts";
+export { default as Thumbs, ThumbCanceledError, type ThumbCheck, type ThumbPromise } from "./Modules/Thumbs.ts";
+export * from "./util/Constants.ts";
+export { getServices, type ServiceInfo } from "./util/services.ts";
+export type * from "./util/types.ts";

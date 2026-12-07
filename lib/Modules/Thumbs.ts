@@ -1,51 +1,56 @@
-import APIError from "../util/APIError";
-import type { YiffyErrorCodes } from "../util/Constants";
-import type { Options } from "../util/types";
-import { Debug } from "../util/Debug";
-import { fetch } from "undici";
+import APIError from "../util/APIError.ts";
+import { type ErrorBody, request } from "../util/request.ts";
 
+import type { Options } from "../util/types.ts";
 
 export class ThumbCanceledError extends Error {
     override message = "cancel() was called during thumbnail generation";
     override name = "ThumbCanceledError";
 }
 
+/** Resolves with null if canceled with `cancel(false)` */
+export type ThumbPromise = Promise<string | null> & { cancel(error?: boolean): void };
+
+export type ThumbCheck = { done: true; url: string } | { checkAt: string; checkURL: string; done: false; startedAt: number; time: number };
+
+type CheckBody = ErrorBody & { status?: undefined } | Omit<ErrorBody, "status"> & { status: "timeout" | "error" } | { status: "done"; success: true; url: string } | { checkAt: string; checkURL: string; startedAt: number; status: "processing"; success: true; time: number };
+
 export default class Thumbs {
-    private _cancelable: Record<string, (error: boolean) => void> = {};
+    private _cancelable = new Map<string, (error: boolean) => void>();
     private options: Options;
     constructor(options: Options) {
         this.options = options;
     }
 
-    private async _checkUntilDone(url: string, time: number): Promise<string> {
-        let canceled = false;
-        await new Promise((resolve, reject) => {
-            const timeout = setTimeout(resolve, time);
-            this._cancelable[url] = (error: boolean) => {
+    // key stays the first check url, so cancel works across every check
+    private async _checkUntilDone(key: string, url: string, time: number): Promise<string | null> {
+        const canceled = await new Promise<boolean>((resolve, reject) => {
+            const timeout = setTimeout(() => {
+                this._cancelable.delete(key);
+                resolve(false);
+            }, time);
+            this._cancelable.set(key, (error: boolean) => {
                 clearTimeout(timeout);
-                delete this._cancelable[url];
+                this._cancelable.delete(key);
                 if (error) {
                     reject(new ThumbCanceledError());
                 } else {
-                    canceled = true;
+                    resolve(true);
                 }
-            };
-        }).then(() => {
-            delete this._cancelable[url];
+            });
         });
         if (canceled) {
-            return null as never;
+            return null;
         }
+
         const check = await this.check(url);
         if (check === null) {
             throw new Error("Generation Timed Out");
         }
-
         if (check.done) {
             return check.url;
         }
-
-        return this._checkUntilDone(check.checkURL, check.time);
+        return this._checkUntilDone(key, check.checkURL, check.time);
     }
 
     /**
@@ -53,111 +58,70 @@ export default class Thumbs {
      * @param md5OrURL The MD5 or the check URL
      * @param type The type of the thumb to check
      */
-    async check(md5OrURL: string, type?: "gif" | "png") {
-        if (!this.options.apiKey) {
-            throw new Error("An API Key is required for Thumbs#check");
-        }
-        const start = process.hrtime.bigint();
-        const url = type ? `${this.options.thumbsBaseURL}/check/${type}/${md5OrURL}` : md5OrURL;
-        const res = await fetch(url, {
-            method:  "GET",
-            headers: {
-                "User-Agent":    this.options.userAgent,
-                "Authorization": this.options.apiKey,
-                "Host":          this.options.thumbsHost
-            }
-        });
-        const end = process.hrtime.bigint();
-        Debug("request:images", `GET ${new URL(url).pathname} - ${res.status} ${res.statusText} ${Math.trunc(Number(end - start) / 1000000)}ms`);
-        const body = await res.json() as { code: YiffyErrorCodes; error: string; status: "timeout" | "error"; success: false; } | { status: "done"; success: true; url: string; } | { checkAt: string; checkURL: string; startedAt: number; status: "processing"; success: true; time: number; };
-        const b = body as { code: YiffyErrorCodes; error: string; success: false; };
+    async check(md5OrURL: string, type?: "gif" | "png"): Promise<ThumbCheck | null> {
+        const url = type ? `/check/${type}/${md5OrURL}` : md5OrURL;
+        const res = await request(this.options, "thumbs", "GET", url);
+        const body = await res.json() as CheckBody;
         switch (body.status) {
             case "done": {
-                return { done: true as const, url: body.url };
+                return { done: true, url: body.url };
             }
 
             case "processing": {
-                return { done: false as const, checkAt: body.checkAt, checkURL: body.checkURL, startedAt: body.startedAt, time: body.time };
+                return { done: false, checkAt: body.checkAt, checkURL: body.checkURL, startedAt: body.startedAt, time: body.time };
             }
 
             case "error":
             case "timeout": {
                 return null;
             }
+
+            default: {
+                throw new APIError(res.status, res.statusText, "GET", "thumbs", URL.canParse(url) ? new URL(url).pathname : url, body.code, body.error);
+            }
         }
-        // @ts-expect-error just in case
-        throw new APIError(res.status, res.statusText, "GET", "thumbs", new URL(url).pathname, b.code, b.error);
     }
 
     /**
-     * Generate a new thumb.
+     * Generate a new thumb. The returned promise has a `cancel` method, which stops waiting on generation.
      * @param md5OrID The MD5 or the ID of the image to generate a thumb for
      * @param type The type of thumb to generate
      */
-    async create(md5OrID: string | number, type: "gif" | "png") {
-        let url: string | undefined;
-        if (!this.options.apiKey) {
-            throw new Error("An API Key is required for Thumbs#create");
-        }
-
-        const start = process.hrtime.bigint();
-        const res = await fetch(`${this.options.thumbsBaseURL}/${md5OrID}/${type}`, {
-            method:  "PUT",
-            headers: {
-                "User-Agent":    this.options.userAgent,
-                "Content-Type":  "application/json",
-                "Authorization": this.options.apiKey,
-                "Host":          this.options.thumbsHost
+    create(md5OrID: string | number, type: "gif" | "png"): ThumbPromise {
+        let key: string | undefined;
+        const promise = (async (): Promise<string | null> => {
+            const res = await request(this.options, "thumbs", "PUT", `/${md5OrID}/${type}`);
+            if (res.status === 200) {
+                const body = await res.json() as { status: "done"; success: true; url: string };
+                return body.url;
             }
-        });
-        const end = process.hrtime.bigint();
-        Debug("request:images", `PUT /${md5OrID}/${type} - ${res.status} ${res.statusText} ${Math.trunc(Number(end - start) / 1000000)}ms`);
-        if (res.status === 200) {
-            const body = await res.json() as { status: "done"; success: true; url: string; };
-            return body.url;
-        }
-        if (res.status === 202) {
-            const body = await res.json() as { checkAt: string; checkURL: string; startedAt: number; status: "processing"; success: true; time: number; };
-            const promise = this._checkUntilDone(url = body.checkURL, body.time) as Promise<string> & { cancel(error?: boolean): void; };
-            // eslint-disable-next-line @typescript-eslint/no-floating-promises
-            Object.defineProperty(promise, "cancel", {
-                configurable: false,
-                enumerable:   false,
-                writable:     false,
-                value:        (error = true) => {
-                    if (url && this._cancelable[url]) {
-                        this._cancelable[url](error);
-                    }
+            if (res.status === 202) {
+                const body = await res.json() as { checkAt: string; checkURL: string; startedAt: number; status: "processing"; success: true; time: number };
+                key = body.checkURL;
+                return this._checkUntilDone(key, body.checkURL, body.time);
+            }
+            const body = await res.json() as ErrorBody;
+            throw new APIError(res.status, res.statusText, "PUT", "thumbs", `/${md5OrID}/${type}`, body.code, body.error);
+        })() as ThumbPromise;
+        return Object.defineProperty(promise, "cancel", {
+            configurable: false,
+            enumerable: false,
+            writable: false,
+            value: (error = true) => {
+                if (key) {
+                    this._cancelable.get(key)?.(error);
                 }
-            });
-            return promise;
-        }
-        const body = await res.json() as { code: YiffyErrorCodes; error: string; success: false; };
-
-        throw new APIError(res.status, res.statusText, "POST", "thumbs", "/create", body.code, body.error);
+            },
+        });
     }
 
     /**
      * Get a thumb.
-     * @param md5OrID The MD5 or the ID of the image to delete the thumb for
+     * @param md5OrID The MD5 or the ID of the image to get the thumb for
      */
-    async get(md5OrID: string | number) {
-        if (!this.options.apiKey) {
-            throw new Error("An API Key is required for Thumbs#get");
-        }
-
-        const start = process.hrtime.bigint();
-        const res = await fetch(`${this.options.thumbsBaseURL}/${md5OrID}`, {
-            method:  "GET",
-            headers: {
-                "User-Agent":    this.options.userAgent,
-                "Authorization": this.options.apiKey,
-                "Host":          this.options.thumbsHost
-            }
-        });
-        const end = process.hrtime.bigint();
-        Debug("request:images", `GET /${md5OrID} - ${res.status} ${res.statusText} ${Math.trunc(Number(end - start) / 1000000)}ms`);
-        const body = await res.json() as { code: YiffyErrorCodes; error: string; success: false; } | { gifURL: string; pngURL: string; success: true; };
+    async get(md5OrID: string | number): Promise<{ gif: string; png: string }> {
+        const res = await request(this.options, "thumbs", "GET", `/${md5OrID}`);
+        const body = await res.json() as ErrorBody | { gifURL: string; pngURL: string; success: true };
         if (!body.success) {
             throw new APIError(res.status, res.statusText, "GET", "thumbs", `/${md5OrID}`, body.code, body.error);
         }

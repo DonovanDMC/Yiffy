@@ -1,4 +1,4 @@
-import type { CategoryList } from "./Constants";
+import type { CategoryList } from "./Constants.ts";
 
 export type DebugFunction = (url: string, time: {
     end: number;
@@ -7,12 +7,12 @@ export type DebugFunction = (url: string, time: {
 }) => void;
 export interface Options {
     apiKey: string;
-    baseURL: string;
-    host: string;
-    shortenerBaseURL: string;
-    shortenerHost: string;
-    thumbsBaseURL: string;
-    thumbsHost: string;
+    /** Overrides the Images (and Bulk Images) url from services.json */
+    baseURL?: string;
+    /** Overrides the Shortener url from services.json */
+    shortenerBaseURL?: string;
+    /** Overrides the Thumbnails url from services.json */
+    thumbsBaseURL?: string;
     userAgent: string;
 }
 
@@ -30,10 +30,9 @@ export interface JSONResponse {
     width: number;
 }
 
-
 export interface APIFunction {
-    (this: void, amount?: 1, sizeLimit?: string | number): Promise<JSONResponse>;
-    (this: void, amount: 2 | 3 | 4 | 5, sizeLimit?: string | number): Promise<Array<JSONResponse>>;
+    (amount?: 1, sizeLimit?: string | number): Promise<JSONResponse>;
+    (amount: 2 | 3 | 4 | 5, sizeLimit?: string | number): Promise<Array<JSONResponse>>;
 }
 
 export interface BasicImageCategory {
@@ -78,9 +77,8 @@ export interface CreatedShortURL extends ShortURL {
     managementCode: string | null;
 }
 
-
 export type StringCategories = typeof CategoryList[number];
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type UnionToIntersection<U> = (U extends any ? (k: U) => void : never) extends ((k: infer I) => void) ? I : never;
-type StringToNestedObject<S extends string, K> = S extends `${infer T}.${infer U}` ? {[Key in T]: StringToNestedObject<U, K>} : { [Key in S]: K };
+type StringToNestedObject<S extends string, K> = S extends `${infer T}.${infer U}` ? { [Key in T]: StringToNestedObject<U, K> } : { [Key in S]: K };
 export type ImagesStructure = UnionToIntersection<StringToNestedObject<StringCategories, APIFunction>>;

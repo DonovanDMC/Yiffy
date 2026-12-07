@@ -1,9 +1,32 @@
 {
-  "extends": "@uwu-codes/tsconfig",
   "compilerOptions": {
-    "outDir": "dist",
-    "declaration": true
+    "lib": ["ESNext"],
+    "module": "NodeNext",
+    "target": "ESNext",
+    "types": ["node"],
+    "moduleDetection": "force",
+    "inlineSourceMap": true,
+    "importHelpers": false,
+    "newLine": "LF",
+    "noFallthroughCasesInSwitch": true,
+    "noImplicitOverride": true,
+    "strict": true,
+    "esModuleInterop": true,
+    "skipLibCheck": false,
+    "forceConsistentCasingInFileNames": true,
+    "moduleResolution": "NodeNext",
+    "allowUnusedLabels": false,
+    "allowUnreachableCode": false,
+    "checkJs": true,
+    "strictPropertyInitialization": true,
+    "strictBindCallApply": true,
+    "verbatimModuleSyntax": true,
+    "declaration": true,
+    "noEmit": true,
+    "allowSyntheticDefaultImports": true,
+    "noUncheckedIndexedAccess": true,
+    "allowImportingTsExtensions": true
   },
-  "include": ["lib/**/*"],
-  "exclude": ["node_modules", "dist"]
+    "include": ["eslint.config.mts", "test/**/*", "lib/**/*"],
+    "exclude": ["node_modules"]
 }

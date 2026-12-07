@@ -1,32 +1,36 @@
+import APIError from "../util/APIError.ts";
+import { CategoryList, YiffyErrorCodes } from "../util/Constants.ts";
+import { type ErrorBody, request } from "../util/request.ts";
+
 import type {
     BasicImageCategory,
     ImageCategory,
     ImagesStructure,
     JSONResponse,
     Options,
-    StringCategories
-} from "../util/types";
-import { CategoryList, YiffyErrorCodes } from "../util/Constants";
-import APIError from "../util/APIError";
-import { Debug } from "../util/Debug";
-import { fetch } from "undici";
+    StringCategories,
+} from "../util/types.ts";
 
-function CreateImagesWrapper(doRequest: (path: string, amount?: number, sizeLimit?: string | number) => unknown, props: Array<string> = []): ImagesStructure {
+type RequestImages = (path: string, amount?: number, sizeLimit?: string | number) => Promise<JSONResponse | Array<JSONResponse> | undefined>;
+
+function CreateImagesWrapper(doRequest: RequestImages, props: Array<string> = []): ImagesStructure {
+    // a function target so the proxy still allows bind/call/apply
     // eslint-disable-next-line @typescript-eslint/no-empty-function
-    return new Proxy(function() {}, {
-        get(target, key) {
+    return new Proxy(function () {}, {
+        get(_target, key): unknown {
             if (typeof key !== "string") {
                 throw new TypeError(`Expected key to be a string, got ${typeof key}`);
             }
             const k = [...props, key].join(".") as StringCategories;
 
             if (CategoryList.includes(k)) {
-                return (...args: [number?, (string | number)?]) => doRequest(`/${[...props, key].join("/")}`, args[0]);
+                return (amount?: number, sizeLimit?: string | number) => doRequest(`/${[...props, key].join("/")}`, amount, sizeLimit);
             }
             if (CategoryList.some(category => category.startsWith(k))) {
                 return CreateImagesWrapper(doRequest, [...props, key]);
             }
-        }
+            return undefined;
+        },
     }) as unknown as ImagesStructure;
 }
 
@@ -38,117 +42,63 @@ export default class Images {
         this.wrapper = CreateImagesWrapper(this.requestImages.bind(this));
     }
 
-    get animals() {
+    get animals(): ImagesStructure["animals"] {
         return this.wrapper.animals;
     }
 
-    get furry() {
+    get furry(): ImagesStructure["furry"] {
         return this.wrapper.furry;
     }
 
-    private async requestImages(path: string, amount = 1, sizeLimit?: string | number) {
-        const start = process.hrtime.bigint();
-        const res = await fetch(`${this.options.baseURL}${path}?amount=${amount}&notes=disabled${sizeLimit ? `&sizeLimit=${sizeLimit}` : ""}`, {
-            method:  "GET",
-            headers: {
-                "User-Agent":    this.options.userAgent,
-                "Authorization": this.options.apiKey,
-                "Host":          this.options.host
-            }
-        });
-        const end = process.hrtime.bigint();
-        Debug("request:images", `GET ${path}?amount=${amount}&notes=disabled${sizeLimit ? `&sizeLimit=${sizeLimit}` : ""} - ${res.status} ${res.statusText} ${Math.trunc(Number(end - start) / 1000000)}ms`);
-        const body = await res.json() as { code: YiffyErrorCodes; error: string; success: false; } | { code: YiffyErrorCodes; error: { message: string; }; success: false; } | { images: Array<JSONResponse>; success: true; };
+    private async requestImages(path: string, amount = 1, sizeLimit?: string | number): Promise<JSONResponse | Array<JSONResponse> | undefined> {
+        const fullPath = `${path}?amount=${amount}&notes=disabled${sizeLimit ? `&sizeLimit=${sizeLimit}` : ""}`;
+        const res = await request(this.options, "images", "GET", fullPath);
+        const body = await res.json() as Omit<ErrorBody, "error"> & { error: string | { message: string } } | { images: Array<JSONResponse>; success: true };
         if (body.success) {
             return amount === 1 ? body.images[0] : body.images;
-        } else {
-            throw new APIError(res.status, res.statusText, "GET", "images", `${path}?amount=${amount}&notes=disabled${sizeLimit ? `&sizeLimit=${sizeLimit}` : ""}`, body.code, typeof body.error === "string" ? body.error : body.error.message);
         }
+        throw new APIError(res.status, res.statusText, "GET", "images", fullPath, body.code, typeof body.error === "string" ? body.error : body.error.message);
     }
 
     /**
      * Bulk fetch images. This requires both an api key, and special access from a developer. By default, a maximum of 100 images can be fetched per request.
      * @param map A map of category to the amount of images to fetch.
      */
-    async getBulk(map: Partial<Record<StringCategories, number>>) {
-        const start = process.hrtime.bigint();
-        const res = await fetch(`${this.options.baseURL}/bulk`, {
-            method:  "POST",
-            headers: {
-                "User-Agent":    this.options.userAgent,
-                "Authorization": this.options.apiKey,
-                "Host":          this.options.host,
-                "Content-Type":  "application/json"
-            },
-            body: JSON.stringify(map)
-        });
-        const end = process.hrtime.bigint();
-        Debug("request:images", `POST /bulk - ${res.status} ${res.statusText} ${Math.trunc(Number(end - start) / 1000000)}ms`);
-        const body = await res.json() as { code: YiffyErrorCodes; error: string; success: false; } | { data: Record<StringCategories, Array<JSONResponse>>; success: true; };
+    async getBulk(map: Partial<Record<StringCategories, number>>): Promise<Record<StringCategories, Array<JSONResponse>>> {
+        const res = await request(this.options, "bulk", "POST", "", map);
+        const body = await res.json() as ErrorBody | { data: Record<StringCategories, Array<JSONResponse>>; success: true };
         if (body.success) {
             return body.data;
-        } else {
-            throw new APIError(res.status, res.statusText, "POST", "images", "/bulk", body.code, body.error);
         }
+        throw new APIError(res.status, res.statusText, "POST", "images", "/bulk", body.code, body.error);
     }
 
-    async getCategory(category: string) {
-        const start = process.hrtime.bigint();
-        const res = await fetch(`${this.options.baseURL}/categories/${category}`, {
-            method:  "GET",
-            headers: {
-                "User-Agent":    this.options.userAgent,
-                "Authorization": this.options.apiKey,
-                "Host":          this.options.host
-            }
-        });
-        const end = process.hrtime.bigint();
-        Debug("request:images", `GET /categories/${category} - ${res.status} ${res.statusText} ${Math.trunc(Number(end - start) / 1000000)}ms`);
-        const body = await res.json() as { code: YiffyErrorCodes; error: string; success: false; } | { data: ImageCategory; success: true; };
+    async getCategory(category: string): Promise<ImageCategory | null> {
+        const res = await request(this.options, "images", "GET", `/categories/${category}`);
+        const body = await res.json() as ErrorBody | { data: ImageCategory; success: true };
         if (body.success) {
             return body.data;
-        } else {
-            if (body.code === YiffyErrorCodes.IMAGES_CATEGORY_NOT_FOUND) {
-                return null;
-            } else {
-                throw new APIError(res.status, res.statusText, "GET", "images", `/categories/${category}`, body.code, body.error);
-            }
         }
+        if (body.code === YiffyErrorCodes.IMAGES_CATEGORY_NOT_FOUND) {
+            return null;
+        }
+        throw new APIError(res.status, res.statusText, "GET", "images", `/categories/${category}`, body.code, body.error);
     }
 
-    async getImage(id: string) {
-        const start = process.hrtime.bigint();
-        const res = await fetch(`${this.options.baseURL}/images/${id}.json`, {
-            method:  "GET",
-            headers: {
-                "User-Agent":    this.options.userAgent,
-                "Authorization": this.options.apiKey,
-                "Host":          this.options.host
-            }
-        });
-        const end = process.hrtime.bigint();
-        Debug("request:images", `GET /images/${id}.json - ${res.status} ${res.statusText} ${Math.trunc(Number(end - start) / 1000000)}ms`);
-        const body = await res.json() as { code: YiffyErrorCodes; error: string; success: false; } | { data: JSONResponse & { category: string;}; success: true; };
+    async getImage(id: string): Promise<JSONResponse & { category: string } | null> {
+        const res = await request(this.options, "images", "GET", `/images/${id}.json`);
+        const body = await res.json() as ErrorBody | { data: JSONResponse & { category: string }; success: true };
         if (body.success) {
             return body.data;
-        } else {
-            if (body.code === YiffyErrorCodes.IMAGES_NOT_FOUND) {
-                return null;
-            } else {
-                throw new APIError(res.status, res.statusText, "GET", "images", `/images/${id}.json`, body.code, body.error);
-            }
         }
+        if (body.code === YiffyErrorCodes.IMAGES_NOT_FOUND) {
+            return null;
+        }
+        throw new APIError(res.status, res.statusText, "GET", "images", `/images/${id}.json`, body.code, body.error);
     }
 
-    async listCategories() {
-        const res = await fetch(`${this.options.baseURL}/categories`, {
-            method:  "GET",
-            headers: {
-                "User-Agent":    this.options.userAgent,
-                "Authorization": this.options.apiKey,
-                "Host":          this.options.host
-            }
-        });
-        return (await res.json() as { data: { disabled: Array<BasicImageCategory>; enabled: Array<BasicImageCategory>; }; success: true; }).data;
+    async listCategories(): Promise<{ disabled: Array<BasicImageCategory>; enabled: Array<BasicImageCategory> }> {
+        const res = await request(this.options, "images", "GET", "/categories");
+        return (await res.json() as { data: { disabled: Array<BasicImageCategory>; enabled: Array<BasicImageCategory> }; success: true }).data;
     }
 }
