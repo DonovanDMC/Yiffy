@@ -63,7 +63,7 @@ export default class Shortener {
         const res = await request(this.options, "shortener", "GET", `/${code}.json`);
         const body = await res.json() as ErrorBody | { data: ShortURL; success: true };
         if (!body.success) {
-            if (body.code === YiffyErrorCodes.SHORTENER_NOT_FOUND) {
+            if (body.code === YiffyErrorCodes.NOT_FOUND) {
                 return null;
             }
             throw new APIError(res.status, res.statusText, "GET", "shortener", `/${code}.json`, body.code, body.error);

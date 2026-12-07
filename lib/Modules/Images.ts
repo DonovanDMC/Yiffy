@@ -79,7 +79,7 @@ export default class Images {
         if (body.success) {
             return body.data;
         }
-        if (body.code === YiffyErrorCodes.IMAGES_CATEGORY_NOT_FOUND) {
+        if (body.code === YiffyErrorCodes.NOT_FOUND) {
             return null;
         }
         throw new APIError(res.status, res.statusText, "GET", "images", `/categories/${category}`, body.code, body.error);
@@ -91,7 +91,7 @@ export default class Images {
         if (body.success) {
             return body.data;
         }
-        if (body.code === YiffyErrorCodes.IMAGES_NOT_FOUND) {
+        if (body.code === YiffyErrorCodes.NOT_FOUND) {
             return null;
         }
         throw new APIError(res.status, res.statusText, "GET", "images", `/images/${id}.json`, body.code, body.error);

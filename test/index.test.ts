@@ -84,7 +84,7 @@ void describe("Yiffy", () => {
             { status: 200, body: { success: true, images: [image] } },
             { status: 200, body: { success: true, data: {} } },
             { status: 200, body: { success: true, gifURL: "", pngURL: "" } },
-            { status: 404, body: { success: false, code: YiffyErrorCodes.SHORTENER_NOT_FOUND, error: "" } },
+            { status: 404, body: { success: false, code: YiffyErrorCodes.NOT_FOUND, error: "" } },
         );
         const yiffy = new Yiffy({ apiKey: "key" });
         await yiffy.images.furry.hug();
@@ -125,7 +125,7 @@ void describe("Yiffy", () => {
     });
 
     void it("returns null for unknown categories and images", async () => {
-        replies.push({ status: 404, body: { success: false, code: YiffyErrorCodes.IMAGES_CATEGORY_NOT_FOUND, error: "" } }, { status: 404, body: { success: false, code: YiffyErrorCodes.IMAGES_NOT_FOUND, error: "" } });
+        replies.push({ status: 404, body: { success: false, code: YiffyErrorCodes.NOT_FOUND, error: "" } }, { status: 404, body: { success: false, code: YiffyErrorCodes.NOT_FOUND, error: "" } });
         const yiffy = client();
         assert.equal(await yiffy.images.getCategory("nope"), null);
         assert.equal(await yiffy.images.getImage("nope"), null);
@@ -145,7 +145,7 @@ void describe("Yiffy", () => {
 void describe("Shortener", () => {
     void it("creates, gets and deletes", async () => {
         const short = { code: "abc", createdAt: "", credit: 0, fullURL: "", modifiedAt: "", pos: 0, url: "https://furry.cool" };
-        replies.push({ status: 201, body: { success: true, data: { ...short, managementCode: "m" } } }, { status: 404, body: { success: false, code: YiffyErrorCodes.SHORTENER_NOT_FOUND, error: "" } }, { status: 204 });
+        replies.push({ status: 201, body: { success: true, data: { ...short, managementCode: "m" } } }, { status: 404, body: { success: false, code: YiffyErrorCodes.NOT_FOUND, error: "" } }, { status: 204 });
         const yiffy = client();
         assert.equal((await yiffy.shortener.create("https://furry.cool", "abc", undefined, true)).managementCode, "m");
         assert.equal(await yiffy.shortener.get("nope"), null);
