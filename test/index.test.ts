@@ -115,7 +115,7 @@ void describe("Yiffy", () => {
     void it("throws an APIError with the code's name", async () => {
         replies.push({ status: 429, body: { success: false, code: YiffyErrorCodes.RATELIMIT_ROUTE, error: { message: "slow down" } } }, { status: 401, body: { success: false, code: YiffyErrorCodes.INVALID_API_KEY, error: "" } });
         const yiffy = client();
-        await assert.rejects(yiffy.images.furry.hug(), (err: unknown) => err instanceof APIError && err.code === 1000 && err.message.endsWith(": slow down (1000)"));
+        await assert.rejects(yiffy.images.furry.hug(), (err: unknown) => err instanceof APIError && err.code === YiffyErrorCodes.RATELIMIT_ROUTE && err.message.endsWith(": slow down (1000)"));
         await assert.rejects(yiffy.images.furry.hug(), (err: unknown) => err instanceof APIError && err.message.endsWith(": INVALID_API_KEY (1010)"));
     });
 

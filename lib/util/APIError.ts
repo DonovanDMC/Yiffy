@@ -1,6 +1,7 @@
 import { YiffyErrorCodes } from "./Constants.ts";
 
-const codeName = (code: YiffyErrorCodes): string | undefined => Object.entries(YiffyErrorCodes).find(([, value]) => value === code)?.[0];
+// the api can send codes we don't know
+const codeName = (code: YiffyErrorCodes): string => Object.hasOwn(YiffyErrorCodes, code) ? YiffyErrorCodes[code] : "UNKNOWN";
 
 export default class APIError extends Error {
     code?: YiffyErrorCodes;
