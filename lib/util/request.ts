@@ -9,7 +9,8 @@ export type Service = "images" | "bulk" | "thumbs" | "shortener";
 
 export interface ErrorBody {
     code: YiffyErrorCodes;
-    error: string;
+    error?: string;
+    message?: string;
     success: false;
 }
 

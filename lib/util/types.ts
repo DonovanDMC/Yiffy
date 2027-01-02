@@ -66,15 +66,11 @@ export interface ImageCategory {
 export interface ShortURL {
     code: string;
     createdAt: string;
-    credit: number;
+    credit: string;
     fullURL: string;
     modifiedAt: string;
     pos: number;
     url: string;
-}
-
-export interface CreatedShortURL extends ShortURL {
-    managementCode: string | null;
 }
 
 export type StringCategories = typeof CategoryList[number];

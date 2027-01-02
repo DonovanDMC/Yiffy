@@ -85,13 +85,18 @@ export const YiffyErrorCodes = {
     SHORTENER_CREDIT_TOO_LONG: 1074,
     /** @deprecated replaced with NOT_FOUND */
     SHORTENER_NOT_FOUND: 1075,
+    /** @deprecated management codes were removed */
     SHORTENER_MANAGEMENT_CODE_REQUIRED: 1076,
+    SHORTENER_EDIT_ACCESS_DENIED: 1077,
+    /** @deprecated renamed to SHORTENER_EDIT_ACCESS_DENIED */
     SHORTENER_NO_MANAGEMENT_CODE: 1077,
+    /** @deprecated management codes were removed */
     SHORTENER_MANAGEMENT_CODE_MISMATCH: 1078,
     /** @deprecated urls are no longer unique */
     SHORTENER_URL_IN_USE: 1079,
     SHORTENER_NO_CHANGES: 1080,
     SHORTENER_URL_TOO_LONG: 1081,
+    SHORTENER_CREATOR_BANNED: 1082,
 
     IMAGEGEN_ENDPOINT_NOT_FOUND: 1090,
     IMAGEGEN_BAD_REQUEST: 1091,

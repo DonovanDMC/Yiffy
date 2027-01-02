@@ -143,14 +143,20 @@ void describe("Yiffy", () => {
 });
 
 void describe("Shortener", () => {
-    void it("creates, gets and deletes", async () => {
-        const short = { code: "abc", createdAt: "", credit: 0, fullURL: "", modifiedAt: "", pos: 0, url: "https://furry.cool" };
-        replies.push({ status: 201, body: { success: true, data: { ...short, managementCode: "m" } } }, { status: 404, body: { success: false, code: YiffyErrorCodes.NOT_FOUND, error: "" } }, { status: 204 });
+    void it("creates, gets, edits and deletes", async () => {
+        const short = { code: "abc", createdAt: "", credit: "", fullURL: "", modifiedAt: "", pos: 0, url: "https://furry.cool" };
+        replies.push({ status: 200, body: short }, { status: 404, body: { success: false, code: YiffyErrorCodes.NOT_FOUND, error: "" } }, { status: 200, body: { ...short, url: "https://yiff.rest" } }, { status: 204 });
         const yiffy = client();
-        assert.equal((await yiffy.shortener.create("https://furry.cool", "abc", undefined, true)).managementCode, "m");
+        assert.deepEqual(await yiffy.shortener.create("https://furry.cool", "abc"), short);
         assert.equal(await yiffy.shortener.get("nope"), null);
-        await yiffy.shortener.delete("abc", "m");
-        assert.deepEqual(seen.map(s => `${s.method} ${s.url}`), ["POST /create?editable=true", "GET /nope.json", "POST /delete"]);
+        assert.equal((await yiffy.shortener.edit("abc", "https://yiff.rest")).url, "https://yiff.rest");
+        await yiffy.shortener.delete("abc");
+        assert.deepEqual(seen.map(s => `${s.method} ${s.url}`), ["POST /create", "GET /nope.json", "PATCH /abc.json", "DELETE /abc.json"]);
+    });
+
+    void it("uses the message of shortener errors", async () => {
+        replies.push({ status: 403, body: { success: false, code: YiffyErrorCodes.SHORTENER_EDIT_ACCESS_DENIED, message: "That short url cannot be edited by you." } });
+        await assert.rejects(client().shortener.delete("abc"), (err: APIError) => err.code === YiffyErrorCodes.SHORTENER_EDIT_ACCESS_DENIED && err.message.includes("cannot be edited by you"));
     });
 });
 

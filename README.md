@@ -50,10 +50,10 @@ Each service's url, and whether it needs an api key, comes from [yiff.rest/servi
 
 ### Shortener (needs an api key)
 
-* `shortener.create(url, code?, credit?, editable?)`
+* `shortener.create(url, code?, credit?)` - for short urls made for someone else, use `Discord:<user id>` as the credit
 * `shortener.get(code)` - null if it doesn't exist
-* `shortener.edit(code, managementCode, url?, credit?)`
-* `shortener.delete(code, managementCode)`
+* `shortener.edit(code, url?, credit?)` - only the short url's creator can edit it
+* `shortener.delete(code)` - only the short url's creator can delete it
 
 ### Thumbs (needs an api key)
 
