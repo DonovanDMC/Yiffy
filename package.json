@@ -38,7 +38,7 @@
     "@hey-api/openapi-ts": "^0.99.0",
     "@stylistic/eslint-plugin": "^5.10.0",
     "@types/debug": "^4.1.13",
-    "@types/node": "^24.19.2",
+    "@types/node": "^24.19.5",
     "@uwu-codes/eslint-config": "^2.0.11",
     "debug": "^4.4.3",
     "eslint": "^9.39.4",
