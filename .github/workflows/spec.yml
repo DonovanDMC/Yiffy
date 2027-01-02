@@ -1,0 +1,29 @@
+name: Spec
+permissions:
+    contents: read
+on:
+    push:
+    workflow_dispatch:
+    # the spec can change without this repo changing
+    schedule:
+        - cron: "0 12 * * *"
+
+jobs:
+    spec:
+        runs-on: ubuntu-latest
+        steps:
+            - uses: actions/checkout@v6
+            - uses: pnpm/action-setup@v4
+            - uses: actions/setup-node@v4
+              with:
+                  node-version-file: .node-version
+            - run: pnpm i --frozen-lockfile --ignore-scripts
+            - run: pnpm run gen
+            - name: Check the generated types are up to date
+              run: |
+                  if [ -n "$(git status --porcelain lib/generated)" ]; then
+                      git status --short lib/generated
+                      git diff lib/generated
+                      echo "::error::The api's OpenAPI spec changed, run pnpm gen"
+                      exit 1
+                  fi
