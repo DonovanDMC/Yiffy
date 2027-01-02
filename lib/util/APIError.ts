@@ -9,7 +9,7 @@ export default class APIError extends Error {
     override name = "APIError";
     path: string;
     rawMessage?: string;
-    service: "images" | "thumbs" | "shortener";
+    service: "images" | "thumbs" | "shortener" | "imgen";
     statusCode: number;
     statusText: string;
     constructor(statusCode: number, statusText: string, method: string, service: APIError["service"], path: string, code?: YiffyErrorCodes, message?: string) {

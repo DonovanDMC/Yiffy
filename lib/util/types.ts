@@ -1,5 +1,6 @@
 import type { CategoryList } from "./Constants.ts";
 import type { ApiCategory, ApiImage } from "../generated/images/types.gen.ts";
+import type { GenerateData, ListEndpointsResponses } from "../generated/imgen/types.gen.ts";
 import type { ShortUrl } from "../generated/shortener/types.gen.ts";
 import type { CreateThumbnailData, GetThumbnailsResponses } from "../generated/thumbnails/types.gen.ts";
 
@@ -12,6 +13,8 @@ export interface Options {
     apiKey: string;
     /** Overrides the Images (and Bulk Images) url from services.json */
     baseURL?: string;
+    /** Overrides the ImageGen url from services.json */
+    imgBaseURL?: string;
     /** Overrides the Shortener url from services.json */
     shortenerBaseURL?: string;
     /** Overrides the Thumbnails url from services.json */
@@ -32,6 +35,21 @@ export type ImageCategory = ApiCategory;
 export type BasicImageCategory = ImageCategory;
 
 export type ShortURL = ShortUrl;
+
+// new endpoints can be used before they're in the types
+export type ImageGenEndpoint = GenerateData["path"]["endpoint"] | (string & {});
+export type ImageGenEndpointInfo = ListEndpointsResponses[200]["endpoints"][number];
+export interface ImageGenOptions {
+    [option: string]: unknown;
+    avatars?: Array<string>;
+    text?: string;
+    usernames?: Array<string>;
+}
+export interface GeneratedImage {
+    data: Buffer;
+    /** The content type, like image/png */
+    type: string;
+}
 
 export type ThumbType = CreateThumbnailData["path"]["type"];
 /** The urls are null for types that haven't been generated */

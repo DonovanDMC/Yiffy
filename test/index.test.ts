@@ -4,7 +4,8 @@ import { after, before, beforeEach, describe, it } from "node:test";
 
 import Yiffy, { APIError, SERVICES_URL, ThumbCanceledError, USER_AGENT, YiffyErrorCodes, type ServiceInfo } from "../lib/index.ts";
 
-interface Reply { body?: unknown; status: number }
+// a Buffer body is sent as is, with type as its content type
+interface Reply { body?: unknown; status: number; type?: string }
 interface Seen { body: unknown; headers: IncomingMessage["headers"]; method: string; url: string }
 
 let server: Server, url: string, seen: Array<Seen>, replies: Array<Reply>;
@@ -16,6 +17,7 @@ let services: Array<Partial<ServiceInfo>> | null = [
     { name: "Bulk Images", url: "/images/bulk-endpoint", apikey_required: true },
     { name: "Thumbnails", url: "/thumbs", apikey_required: true },
     { name: "Shortener", url: "/shortener", apikey_required: true },
+    { name: "ImageGen", url: "/imgen", apikey_required: true },
 ];
 const servicesFetched: Array<boolean> = [];
 const realFetch = globalThis.fetch;
@@ -33,9 +35,11 @@ before(async () => {
         req.on("data", (chunk: Buffer) => data += chunk.toString());
         req.on("end", () => {
             seen.push({ body: data ? JSON.parse(data) : undefined, headers: req.headers, method: req.method!, url: req.url! });
-            const { body, status } = replies.shift() ?? { status: 500, body: { success: false, code: 0, error: "no reply queued" } };
+            const { body, status, type } = replies.shift() ?? { status: 500, body: { success: false, code: 0, error: "no reply queued" } };
             if (body === undefined) {
                 res.writeHead(status).end();
+            } else if (Buffer.isBuffer(body)) {
+                res.writeHead(status, { "Content-Type": type ?? "application/octet-stream" }).end(body);
             } else {
                 res.writeHead(status, { "Content-Type": "application/json" }).end(JSON.stringify(body));
             }
@@ -52,7 +56,7 @@ beforeEach(() => {
     replies = [];
 });
 
-const client = (apiKey = "key"): Yiffy => new Yiffy({ apiKey, baseURL: url, shortenerBaseURL: url, thumbsBaseURL: url });
+const client = (apiKey = "key"): Yiffy => new Yiffy({ apiKey, baseURL: url, imgBaseURL: url, shortenerBaseURL: url, thumbsBaseURL: url });
 const image = { artists: [], ext: "png", external: false, height: 1, id: "a", md5: "a", name: "a.png", reportURL: null, seen: 0, shortURL: null, size: 1, sources: [], type: "image/png", url: "https://yiff.media/a.png", viewable: true, width: 1 };
 const thumbnails = { post_id: 1, png: "https://thumbs.yiff.media/a.png", jpg: null, gif: null, webp: null };
 
@@ -167,6 +171,46 @@ void describe("Shortener", () => {
     void it("uses the message of shortener errors", async () => {
         replies.push({ status: 403, body: { success: false, code: YiffyErrorCodes.SHORTENER_EDIT_ACCESS_DENIED, message: "That short url cannot be edited by you." } });
         await assert.rejects(client().shortener.delete("abc"), (err: APIError) => err.code === YiffyErrorCodes.SHORTENER_EDIT_ACCESS_DENIED && err.message.includes("cannot be edited by you"));
+    });
+});
+
+void describe("ImageGen", () => {
+    void it("generates images", async () => {
+        const png = Buffer.from([0x89, 0x50, 0x4E, 0x47]);
+        replies.push({ status: 200, body: png, type: "image/png" });
+        const image = await client().img.generate("meme", { avatars: ["https://yiff.media/a.png"], top_text: "hi" });
+        assert.deepEqual(image, { data: png, type: "image/png" });
+        assert.deepEqual(seen.map(s => [s.method, s.url, s.body]), [["POST", "/api/meme", { avatars: ["https://yiff.media/a.png"], top_text: "hi" }]]);
+    });
+
+    void it("has a method per endpoint", async () => {
+        const png = Buffer.from([0x89, 0x50, 0x4E, 0x47]);
+        replies.push({ status: 200, body: png, type: "image/png" }, { status: 200, body: png, type: "image/png" });
+        const yiffy = client();
+        assert.deepEqual(await yiffy.img.slap({ avatars: ["https://yiff.media/a.png", "https://yiff.media/b.png"] }), { data: png, type: "image/png" });
+        await yiffy.img.meme({ avatars: ["https://yiff.media/a.png"], top_text: "hi" });
+        assert.deepEqual(seen.map(s => [s.url, s.body]), [["/api/slap", { avatars: ["https://yiff.media/a.png", "https://yiff.media/b.png"] }], ["/api/meme", { avatars: ["https://yiff.media/a.png"], top_text: "hi" }]]);
+        // only checked by tsc, the options are typed from the parameters each endpoint takes
+        if (Math.random() > 1) {
+            // @ts-expect-error slap needs two avatars
+            await yiffy.img.slap({ avatars: ["https://yiff.media/a.png"] });
+            // @ts-expect-error changemymind takes text
+            await yiffy.img.changemymind({});
+        }
+    });
+
+    void it("throws on errors", async () => {
+        replies.push({ status: 403, body: { success: false, code: YiffyErrorCodes.IMAGEGEN_ENDPOINT_DISABLED, error: "This endpoint has been disabled." } });
+        await assert.rejects(client().img.generate("magik"), (err: unknown) => err instanceof APIError && err.code === YiffyErrorCodes.IMAGEGEN_ENDPOINT_DISABLED && err.service === "imgen");
+    });
+
+    void it("lists endpoints and tells yo momma jokes", async () => {
+        const endpoints = [{ name: "yomomma", parameters: [] }];
+        replies.push({ status: 200, body: { endpoints } }, { status: 200, body: { text: "Yo momma so fat" } });
+        const yiffy = client();
+        assert.deepEqual(await yiffy.img.listEndpoints(), endpoints);
+        assert.equal(await yiffy.img.yomomma(), "Yo momma so fat");
+        assert.deepEqual(seen.map(s => `${s.method} ${s.url}`), ["GET /endpoints.json", "POST /api/yomomma"]);
     });
 });
 

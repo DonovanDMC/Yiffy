@@ -1,5 +1,6 @@
 import config from "@uwu-codes/eslint-config";
 import { defineConfig } from "eslint/config";
+import globals from "globals";
 
 export default defineConfig([
     // test/run.ts is a local scratch file, see .gitignore
@@ -10,4 +11,5 @@ export default defineConfig([
         files: ["lib/**/*"],
         rules: { "unicorn/filename-case": ["error", { cases: { camelCase: true, pascalCase: true }, ignore: [/[A-Z]{2,}/] }] },
     },
+    { files: ["scripts/**/*"], languageOptions: { globals: globals.node } },
 ]);

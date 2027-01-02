@@ -48,6 +48,21 @@ Each service's url, and whether it needs an api key, comes from [yiff.rest/servi
 * `images.listCategories()` - every category, with its name, whether it's sfw, and how many images it has
 * `images.getBulk({ "furry.hug": 10 })` - many images at once (needs an api key, which also needs bulk access)
 
+### ImageGen (needs an api key)
+
+Every endpoint is a method, with its options typed from the parameters it takes.
+
+```ts
+const { data, type } = await yiffy.img.changemymind({ text: "yiff" });
+const slap = await yiffy.img.slap({ avatars: [url1, url2] });
+const meme = await yiffy.img.meme({ avatars: [url], top_text: "top", bottom_text: "bottom" });
+```
+
+* `img.<endpoint>(options)` - the generated file as a `Buffer`, and its content type
+* `img.generate(endpoint, options?)` - the same, by name, for endpoints newer than this package
+* `img.listEndpoints()` - every endpoint, and the parameters each one takes
+* `img.yomomma()` - a random yo momma joke
+
 ### Shortener (needs an api key)
 
 * `shortener.create(url, code?, credit?)` - for short urls made for someone else, use `Discord:<user id>` as the credit
@@ -74,6 +89,7 @@ All are optional.
 * `userAgent` - the user agent sent with requests
 * `apiKey` - your api key, if you have one (ask on Discord if you want one)
 * `baseURL` - overrides the images api's url from services.json, bulk requests go to its `/bulk`
+* `imgBaseURL` - overrides the ImageGen api's url from services.json
 * `shortenerBaseURL` - overrides the shortener's url from services.json
 * `thumbsBaseURL` - overrides the thumbs api's url from services.json
 
@@ -83,4 +99,4 @@ Install [`debug`](https://npm.im/debug) and set `DEBUG=yiffy:*` to log every req
 
 ## Development
 
-The response types in `lib/generated` come from the api's OpenAPI specs at [yiff.rest/api](https://yiff.rest/api). Run `pnpm gen` to update them.
+The response types in `lib/generated` come from the api's OpenAPI specs at [yiff.rest/api](https://yiff.rest/api), and the ImageGen methods from [its endpoint list](https://imgen.yiff.rest/endpoints.json). Run `pnpm gen` to update them.

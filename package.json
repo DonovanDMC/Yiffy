@@ -31,7 +31,7 @@
     "lint:fix": "eslint . --fix",
     "test": "node --experimental-transform-types --test test/**/*.test.ts",
     "prepublishOnly": "pnpm run build",
-    "gen": "openapi-ts -f scripts/openapi.config.mjs --no-log-file"
+    "gen": "openapi-ts -f scripts/openapi.config.mjs --no-log-file && node scripts/imgenEndpoints.mjs"
   },
   "devDependencies": {
     "@eslint/js": "^9.39.5",

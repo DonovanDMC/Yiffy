@@ -103,6 +103,7 @@ export enum YiffyErrorCodes {
     IMAGEGEN_ENDPOINT_NOT_FOUND = 1090,
     IMAGEGEN_BAD_REQUEST = 1091,
     IMAGEGEN_GENERATION_ERROR = 1092,
+    IMAGEGEN_ENDPOINT_DISABLED = 1093,
 }
 
 export const CategoryList = [

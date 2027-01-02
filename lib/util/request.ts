@@ -6,7 +6,7 @@ import type { Options } from "./types.ts";
 import type { Error as GeneratedError } from "../generated/images/types.gen.ts";
 
 // bulk is its own service in services.json, though it's on the images api
-export type Service = "images" | "bulk" | "thumbs" | "shortener";
+export type Service = "images" | "bulk" | "thumbs" | "shortener" | "imgen";
 
 export type ErrorBody = Omit<GeneratedError, "code"> & { code: YiffyErrorCodes };
 
@@ -21,6 +21,7 @@ const services: Record<Service, ServiceConfig> = {
     bulk: { name: "Bulk Images", override: options => options.baseURL && `${options.baseURL}/bulk` },
     thumbs: { name: "Thumbnails", override: options => options.thumbsBaseURL },
     shortener: { name: "Shortener", override: options => options.shortenerBaseURL },
+    imgen: { name: "ImageGen", override: options => options.imgBaseURL },
 };
 
 /**
