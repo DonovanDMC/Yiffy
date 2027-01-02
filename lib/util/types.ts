@@ -1,4 +1,7 @@
 import type { CategoryList } from "./Constants.ts";
+import type { ApiCategory, ApiImage } from "../generated/images/types.gen.ts";
+import type { ShortUrl } from "../generated/shortener/types.gen.ts";
+import type { CreateThumbnailData, GetThumbnailsResponses } from "../generated/thumbnails/types.gen.ts";
 
 export type DebugFunction = (url: string, time: {
     end: number;
@@ -16,62 +19,23 @@ export interface Options {
     userAgent: string;
 }
 
-export interface JSONResponse {
-    artists: Array<string>;
-    ext: string;
-    height: number;
-    name: string;
-    reportURL: string;
-    shortURL: string;
-    size: number;
-    sources: Array<string>;
-    type: string;
-    url: string;
-    width: number;
-}
+/** An image from the images api */
+export type JSONResponse = ApiImage;
 
 export interface APIFunction {
     (amount?: 1, sizeLimit?: string | number): Promise<JSONResponse>;
     (amount: 2 | 3 | 4 | 5, sizeLimit?: string | number): Promise<Array<JSONResponse>>;
 }
 
-export interface BasicImageCategory {
-    _comment?: string;
-    db: string;
-    name: string;
-}
+export type ImageCategory = ApiCategory;
+/** @deprecated the same as ImageCategory now */
+export type BasicImageCategory = ImageCategory;
 
-export interface ImageCategory {
-    _comment?: string;
-    db: string;
-    dir: string;
-    disabled: boolean;
-    files: {
-        exists: boolean;
-        list: {
-            average: number;
-            averageM: number;
-            total: number;
-            totalM: number;
-        };
-        types: {
-            "image/gif"?: number;
-            "image/jpeg"?: number;
-            "image/png"?: number;
-        };
-    };
-    name: string;
-}
+export type ShortURL = ShortUrl;
 
-export interface ShortURL {
-    code: string;
-    createdAt: string;
-    credit: string;
-    fullURL: string;
-    modifiedAt: string;
-    pos: number;
-    url: string;
-}
+export type ThumbType = CreateThumbnailData["path"]["type"];
+/** The urls are null for types that haven't been generated */
+export type Thumbnails = Omit<GetThumbnailsResponses[200], "success">;
 
 export type StringCategories = typeof CategoryList[number];
 // eslint-disable-next-line @typescript-eslint/no-explicit-any

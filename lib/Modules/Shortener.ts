@@ -2,6 +2,7 @@ import APIError from "../util/APIError.ts";
 import { YiffyErrorCodes } from "../util/Constants.ts";
 import { type ErrorBody, request } from "../util/request.ts";
 
+import type { CreateShortUrlResponses, EditShortUrlResponses, GetShortUrlResponses } from "../generated/shortener/types.gen.ts";
 import type { Options, ShortURL } from "../util/types.ts";
 
 // most shortener errors use message instead of error
@@ -27,7 +28,7 @@ export default class Shortener {
         if (!res.ok) {
             throw await shortenerError(res, "POST", "/create");
         }
-        return await res.json() as ShortURL;
+        return await res.json() as CreateShortUrlResponses[200];
     }
 
     /**
@@ -52,7 +53,7 @@ export default class Shortener {
         if (!res.ok) {
             throw await shortenerError(res, "PATCH", `/${code}.json`);
         }
-        return await res.json() as ShortURL;
+        return await res.json() as EditShortUrlResponses[200];
     }
 
     /**
@@ -61,7 +62,7 @@ export default class Shortener {
      */
     async get(code: string): Promise<ShortURL | null> {
         const res = await request(this.options, "shortener", "GET", `/${code}.json`);
-        const body = await res.json() as ErrorBody | { data: ShortURL; success: true };
+        const body = await res.json() as ErrorBody | GetShortUrlResponses[200] & { success: true };
         if (!body.success) {
             if (body.code === YiffyErrorCodes.NOT_FOUND) {
                 return null;

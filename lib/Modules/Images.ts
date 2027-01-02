@@ -3,7 +3,13 @@ import { CategoryList, YiffyErrorCodes } from "../util/Constants.ts";
 import { type ErrorBody, request } from "../util/request.ts";
 
 import type {
-    BasicImageCategory,
+    GetCategoryResponses,
+    GetImageResponses,
+    GetImagesInBulkResponses,
+    GetRandomImagesResponses,
+    ListCategoriesResponses,
+} from "../generated/images/types.gen.ts";
+import type {
     ImageCategory,
     ImagesStructure,
     JSONResponse,
@@ -53,7 +59,7 @@ export default class Images {
     private async requestImages(path: string, amount = 1, sizeLimit?: string | number): Promise<JSONResponse | Array<JSONResponse> | undefined> {
         const fullPath = `${path}?amount=${amount}&notes=disabled${sizeLimit ? `&sizeLimit=${sizeLimit}` : ""}`;
         const res = await request(this.options, "images", "GET", fullPath);
-        const body = await res.json() as Omit<ErrorBody, "error"> & { error: string | { message: string } } | { images: Array<JSONResponse>; success: true };
+        const body = await res.json() as Omit<ErrorBody, "error"> & { error: string | { message: string }; success: false } | GetRandomImagesResponses[200] & { success: true };
         if (body.success) {
             return amount === 1 ? body.images[0] : body.images;
         }
@@ -66,16 +72,16 @@ export default class Images {
      */
     async getBulk(map: Partial<Record<StringCategories, number>>): Promise<Record<StringCategories, Array<JSONResponse>>> {
         const res = await request(this.options, "bulk", "POST", "", map);
-        const body = await res.json() as ErrorBody | { data: Record<StringCategories, Array<JSONResponse>>; success: true };
+        const body = await res.json() as ErrorBody | GetImagesInBulkResponses[200] & { success: true };
         if (body.success) {
-            return body.data;
+            return body.data as Record<StringCategories, Array<JSONResponse>>;
         }
         throw new APIError(res.status, res.statusText, "POST", "images", "/bulk", body.code, body.error);
     }
 
     async getCategory(category: string): Promise<ImageCategory | null> {
         const res = await request(this.options, "images", "GET", `/categories/${category}`);
-        const body = await res.json() as ErrorBody | { data: ImageCategory; success: true };
+        const body = await res.json() as ErrorBody | GetCategoryResponses[200] & { success: true };
         if (body.success) {
             return body.data;
         }
@@ -86,19 +92,23 @@ export default class Images {
     }
 
     async getImage(id: string): Promise<JSONResponse & { category: string } | null> {
-        const res = await request(this.options, "images", "GET", `/images/${id}.json`);
-        const body = await res.json() as ErrorBody | { data: JSONResponse & { category: string }; success: true };
+        const res = await request(this.options, "images", "GET", `/images/${id}`);
+        const body = await res.json() as ErrorBody | GetImageResponses[200] & { success: true };
         if (body.success) {
             return body.data;
         }
         if (body.code === YiffyErrorCodes.NOT_FOUND) {
             return null;
         }
-        throw new APIError(res.status, res.statusText, "GET", "images", `/images/${id}.json`, body.code, body.error);
+        throw new APIError(res.status, res.statusText, "GET", "images", `/images/${id}`, body.code, body.error);
     }
 
-    async listCategories(): Promise<{ disabled: Array<BasicImageCategory>; enabled: Array<BasicImageCategory> }> {
+    async listCategories(): Promise<Array<ImageCategory>> {
         const res = await request(this.options, "images", "GET", "/categories");
-        return (await res.json() as { data: { disabled: Array<BasicImageCategory>; enabled: Array<BasicImageCategory> }; success: true }).data;
+        const body = await res.json() as ErrorBody | ListCategoriesResponses[200] & { success: true };
+        if (body.success) {
+            return body.data;
+        }
+        throw new APIError(res.status, res.statusText, "GET", "images", "/categories", body.code, body.error);
     }
 }

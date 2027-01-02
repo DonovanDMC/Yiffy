@@ -3,7 +3,7 @@ import { defineConfig } from "eslint/config";
 
 export default defineConfig([
     // test/run.ts is a local scratch file, see .gitignore
-    { ignores: ["dist/**", "test/run.ts"] },
+    { ignores: ["dist/**", "test/run.ts", "lib/generated/**"] },
     ...config,
     {
         // keep acronyms like APIError whole

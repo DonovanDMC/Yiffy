@@ -1,7 +1,8 @@
 import APIError from "../util/APIError.ts";
 import { type ErrorBody, request } from "../util/request.ts";
 
-import type { Options } from "../util/types.ts";
+import type { CheckThumbnailResponses, CreateThumbnailResponses, GetThumbnailsResponses } from "../generated/thumbnails/types.gen.ts";
+import type { Options, Thumbnails, ThumbType } from "../util/types.ts";
 
 export class ThumbCanceledError extends Error {
     override message = "cancel() was called during thumbnail generation";
@@ -11,9 +12,9 @@ export class ThumbCanceledError extends Error {
 /** Resolves with null if canceled with `cancel(false)` */
 export type ThumbPromise = Promise<string | null> & { cancel(error?: boolean): void };
 
-export type ThumbCheck = { done: true; url: string } | { checkAt: string; checkURL: string; done: false; startedAt: number; time: number };
+export type ThumbCheck = { done: true; url: string } | { checkAt: number; checkURL: string; done: false; startedAt: number; time: number };
 
-type CheckBody = ErrorBody & { status?: undefined } | Omit<ErrorBody, "status"> & { status: "timeout" | "error" } | { status: "done"; success: true; url: string } | { checkAt: string; checkURL: string; startedAt: number; status: "processing"; success: true; time: number };
+type CheckBody = ErrorBody & { status?: undefined } | CheckThumbnailResponses[keyof CheckThumbnailResponses];
 
 export default class Thumbs {
     private _cancelable = new Map<string, (error: boolean) => void>();
@@ -44,9 +45,6 @@ export default class Thumbs {
         }
 
         const check = await this.check(url);
-        if (check === null) {
-            throw new Error("Generation Timed Out");
-        }
         if (check.done) {
             return check.url;
         }
@@ -54,12 +52,12 @@ export default class Thumbs {
     }
 
     /**
-     * Check an in-progress generation.
-     * @param md5OrURL The MD5 or the check URL
-     * @param type The type of the thumb to check
+     * Check an in-progress generation. Failed and timed out generations throw an APIError.
+     * @param md5OrURL The MD5 or ID, or the check URL
+     * @param type The type of the thumb to check, needed unless a check URL is given
      */
-    async check(md5OrURL: string, type?: "gif" | "png"): Promise<ThumbCheck | null> {
-        const url = type ? `/check/${type}/${md5OrURL}` : md5OrURL;
+    async check(md5OrURL: string | number, type?: ThumbType): Promise<ThumbCheck> {
+        const url = type ? `/check/${md5OrURL}/${type}` : String(md5OrURL);
         const res = await request(this.options, "thumbs", "GET", url);
         const body = await res.json() as CheckBody;
         switch (body.status) {
@@ -69,11 +67,6 @@ export default class Thumbs {
 
             case "processing": {
                 return { done: false, checkAt: body.checkAt, checkURL: body.checkURL, startedAt: body.startedAt, time: body.time };
-            }
-
-            case "error":
-            case "timeout": {
-                return null;
             }
 
             default: {
@@ -87,16 +80,16 @@ export default class Thumbs {
      * @param md5OrID The MD5 or the ID of the image to generate a thumb for
      * @param type The type of thumb to generate
      */
-    create(md5OrID: string | number, type: "gif" | "png"): ThumbPromise {
+    create(md5OrID: string | number, type: ThumbType): ThumbPromise {
         let key: string | undefined;
         const promise = (async (): Promise<string | null> => {
             const res = await request(this.options, "thumbs", "PUT", `/${md5OrID}/${type}`);
             if (res.status === 200) {
-                const body = await res.json() as { status: "done"; success: true; url: string };
+                const body = await res.json() as CreateThumbnailResponses[200];
                 return body.url;
             }
             if (res.status === 202) {
-                const body = await res.json() as { checkAt: string; checkURL: string; startedAt: number; status: "processing"; success: true; time: number };
+                const body = await res.json() as CreateThumbnailResponses[202];
                 key = body.checkURL;
                 return this._checkUntilDone(key, body.checkURL, body.time);
             }
@@ -119,12 +112,12 @@ export default class Thumbs {
      * Get a thumb.
      * @param md5OrID The MD5 or the ID of the image to get the thumb for
      */
-    async get(md5OrID: string | number): Promise<{ gif: string; png: string }> {
+    async get(md5OrID: string | number): Promise<Thumbnails> {
         const res = await request(this.options, "thumbs", "GET", `/${md5OrID}`);
-        const body = await res.json() as ErrorBody | { gifURL: string; pngURL: string; success: true };
+        const body = await res.json() as ErrorBody | GetThumbnailsResponses[200] & { success: true };
         if (!body.success) {
             throw new APIError(res.status, res.statusText, "GET", "thumbs", `/${md5OrID}`, body.code, body.error);
         }
-        return { gif: body.gifURL, png: body.pngURL };
+        return { post_id: body.post_id, png: body.png, jpg: body.jpg, gif: body.gif, webp: body.webp };
     }
 }

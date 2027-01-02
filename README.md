@@ -45,7 +45,7 @@ Each service's url, and whether it needs an api key, comes from [yiff.rest/servi
 
 * `images.getCategory(category)` - a category's info, null if it doesn't exist
 * `images.getImage(id)` - an image's info, null if it doesn't exist
-* `images.listCategories()` - every enabled and disabled category
+* `images.listCategories()` - every category, with its name, whether it's sfw, and how many images it has
 * `images.getBulk({ "furry.hug": 10 })` - many images at once (needs an api key, which also needs bulk access)
 
 ### Shortener (needs an api key)
@@ -58,13 +58,14 @@ Each service's url, and whether it needs an api key, comes from [yiff.rest/servi
 ### Thumbs (needs an api key)
 
 ```ts
+// png, jpg, gif or webp
 const thumb = yiffy.thumbs.create(md5, "gif");
 // stop waiting, rejecting with ThumbCanceledError, or resolving null with cancel(false)
 thumb.cancel();
 ```
 
-* `thumbs.get(md5OrID)` - the gif and png urls
-* `thumbs.check(md5OrCheckURL, type?)` - the state of a generation
+* `thumbs.get(md5OrID)` - the url of every type, null for types that haven't been generated
+* `thumbs.check(md5OrCheckURL, type?)` - the state of a generation, failed generations throw an `APIError`
 
 ## Options
 
@@ -79,3 +80,7 @@ All are optional.
 ## Debugging
 
 Install [`debug`](https://npm.im/debug) and set `DEBUG=yiffy:*` to log every request.
+
+## Development
+
+The response types in `lib/generated` come from the api's OpenAPI specs at [yiff.rest/api](https://yiff.rest/api). Run `pnpm gen` to update them.

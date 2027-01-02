@@ -53,7 +53,8 @@ beforeEach(() => {
 });
 
 const client = (apiKey = "key"): Yiffy => new Yiffy({ apiKey, baseURL: url, shortenerBaseURL: url, thumbsBaseURL: url });
-const image = { artists: [], ext: "png", height: 1, name: "a", reportURL: "", shortURL: "", size: 1, sources: [], type: "image/png", url: "https://yiff.media/a.png", width: 1 };
+const image = { artists: [], ext: "png", external: false, height: 1, id: "a", md5: "a", name: "a.png", reportURL: null, seen: 0, shortURL: null, size: 1, sources: [], type: "image/png", url: "https://yiff.media/a.png", viewable: true, width: 1 };
+const thumbnails = { post_id: 1, png: "https://thumbs.yiff.media/a.png", jpg: null, gif: null, webp: null };
 
 // first, since services.json is only fetched once
 void describe("services.json", () => {
@@ -83,7 +84,7 @@ void describe("Yiffy", () => {
         replies.push(
             { status: 200, body: { success: true, images: [image] } },
             { status: 200, body: { success: true, data: {} } },
-            { status: 200, body: { success: true, gifURL: "", pngURL: "" } },
+            { status: 200, body: { success: true, ...thumbnails } },
             { status: 404, body: { success: false, code: YiffyErrorCodes.NOT_FOUND, error: "" } },
         );
         const yiffy = new Yiffy({ apiKey: "key" });
@@ -129,6 +130,15 @@ void describe("Yiffy", () => {
         const yiffy = client();
         assert.equal(await yiffy.images.getCategory("nope"), null);
         assert.equal(await yiffy.images.getImage("nope"), null);
+        assert.deepEqual(seen.map(s => s.url), ["/categories/nope", "/images/nope"]);
+    });
+
+    void it("lists categories", async () => {
+        const category = { name: "Furry > Hug", db: "furry.hug", sfw: true, count: 1 };
+        replies.push({ status: 200, body: { success: true, data: [category] } }, { status: 200, body: { success: true, data: category } });
+        const yiffy = client();
+        assert.deepEqual(await yiffy.images.listCategories(), [category]);
+        assert.deepEqual(await yiffy.images.getCategory("furry.hug"), category);
     });
 
     void it("sends bulk requests as json", async () => {
@@ -161,7 +171,7 @@ void describe("Shortener", () => {
 });
 
 void describe("Thumbs", () => {
-    const processing = (status: number, checkURL: string, time = 10): Reply => ({ status, body: { success: true, status: "processing", checkAt: "", checkURL, startedAt: 0, time } });
+    const processing = (status: number, checkURL: string, time = 10): Reply => ({ status, body: { success: true, status: "processing", post_id: 1, checkAt: 0, checkURL, startedAt: 0, time } });
     // the cancel hook is only there once the PUT has come back
     const settle = async (count: number): Promise<void> => {
         const deadline = Date.now() + 2000;
@@ -173,20 +183,36 @@ void describe("Thumbs", () => {
     };
 
     void it("waits for generation to finish", async () => {
-        replies.push(processing(202, `${url}/check/png/1`), processing(200, `${url}/check/png/2`), { status: 200, body: { success: true, status: "done", url: "https://thumbs.yiff.media/a.png" } });
+        replies.push(processing(202, `${url}/check/1/png`), processing(200, `${url}/check/2/png`), { status: 201, body: { success: true, status: "done", post_id: 1, url: "https://thumbs.yiff.media/a.png" } });
         assert.equal(await client().thumbs.create("abc", "png"), "https://thumbs.yiff.media/a.png");
-        assert.deepEqual(seen.map(s => `${s.method} ${s.url}`), ["PUT /abc/png", "GET /check/png/1", "GET /check/png/2"]);
+        assert.deepEqual(seen.map(s => `${s.method} ${s.url}`), ["PUT /abc/png", "GET /check/1/png", "GET /check/2/png"]);
+    });
+
+    void it("throws when generation fails", async () => {
+        replies.push(processing(202, `${url}/check/1/png`), { status: 500, body: { success: false, code: YiffyErrorCodes.THUMBS_TIMEOUT, error: "Generation timed out.", expiresAt: null } });
+        await assert.rejects(client().thumbs.create("abc", "png"), (err: unknown) => err instanceof APIError && err.code === YiffyErrorCodes.THUMBS_TIMEOUT);
+    });
+
+    void it("checks with the id before the type", async () => {
+        replies.push({ status: 201, body: { success: true, status: "done", post_id: 1, url: "https://thumbs.yiff.media/a.webp" } });
+        assert.deepEqual(await client().thumbs.check(1, "webp"), { done: true, url: "https://thumbs.yiff.media/a.webp" });
+        assert.equal(seen[0]!.url, "/check/1/webp");
+    });
+
+    void it("gets every type", async () => {
+        replies.push({ status: 200, body: { success: true, ...thumbnails } });
+        assert.deepEqual(await client().thumbs.get(1), thumbnails);
     });
 
     void it("can be canceled", async () => {
         const yiffy = client();
-        replies.push(processing(202, `${url}/check/png/1`, 60_000));
+        replies.push(processing(202, `${url}/check/1/png`, 60_000));
         const quiet = yiffy.thumbs.create("abc", "png");
         await settle(1);
         quiet.cancel(false);
         assert.equal(await quiet, null);
 
-        replies.push(processing(202, `${url}/check/png/2`, 60_000));
+        replies.push(processing(202, `${url}/check/2/png`, 60_000));
         const loud = yiffy.thumbs.create("abc", "png");
         await settle(2);
         loud.cancel();

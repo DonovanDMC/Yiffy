@@ -3,16 +3,12 @@ import { getService } from "./services.ts";
 
 import type { YiffyErrorCodes } from "./Constants.ts";
 import type { Options } from "./types.ts";
+import type { Error as GeneratedError } from "../generated/images/types.gen.ts";
 
 // bulk is its own service in services.json, though it's on the images api
 export type Service = "images" | "bulk" | "thumbs" | "shortener";
 
-export interface ErrorBody {
-    code: YiffyErrorCodes;
-    error?: string;
-    message?: string;
-    success: false;
-}
+export type ErrorBody = Omit<GeneratedError, "code"> & { code: YiffyErrorCodes };
 
 interface ServiceConfig {
     /** The name in services.json */
